@@ -1,51 +1,58 @@
 const { clipboard } = require("electron");
-const { execFile } = require("child_process");
-const { promisify } = require("util");
+const { releaseHeldModifiers, sendCmdV } = require("./cg-keys");
 
-const execFileAsync = promisify(execFile);
+const queue = [];
+let pumping = false;
+let savedClipboard = null;
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function runAppleScript(script) {
-  await execFileAsync("osascript", ["-e", script], {
-    timeout: 4000,
-  });
+function settleDelay(text) {
+  return text.length > 400 ? 24 : 8;
 }
 
-async function simulateCmdV() {
-  await runAppleScript(`
-tell application "System Events"
-  key up control
-  key up option
-  key up shift
-end tell
-`);
-  await sleep(15);
-  await runAppleScript(`
-tell application "System Events"
-  key code 9 using command down
-end tell
-`);
-}
-
-async function pasteText(text) {
-  const original = clipboard.readText();
+async function pasteNext(text) {
   clipboard.writeText(text);
-  await sleep(20);
-  await simulateCmdV();
-  await sleep(80);
-  clipboard.writeText(original);
+  releaseHeldModifiers();
+  await sleep(6);
+  sendCmdV();
+  await sleep(settleDelay(text));
+}
+
+async function pump() {
+  if (pumping) {
+    return;
+  }
+  pumping = true;
+
+  try {
+    savedClipboard = clipboard.readText();
+    while (queue.length > 0) {
+      const text = queue.shift();
+      await pasteNext(text);
+    }
+    await sleep(10);
+    if (savedClipboard != null) {
+      clipboard.writeText(savedClipboard);
+    }
+  } catch (error) {
+    console.error("Paste failed:", error);
+  } finally {
+    savedClipboard = null;
+    pumping = false;
+    if (queue.length > 0) {
+      pump();
+    }
+  }
 }
 
 function pasteTextAsync(text) {
-  pasteText(text).catch((error) => {
-    console.error("Paste failed:", error);
-  });
+  queue.push(String(text ?? ""));
+  pump();
 }
 
 module.exports = {
-  pasteText,
   pasteTextAsync,
 };

@@ -145,23 +145,45 @@ button {
   overflow: auto;
 }
 
+.profile-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 2px 8px;
+  border-radius: 8px;
+}
+
+.profile-row.disabled {
+  opacity: 0.55;
+}
+
+.profile-row.active {
+  background: var(--accent);
+  color: var(--accent-text);
+  opacity: 1;
+}
+
+.profile-enabled {
+  accent-color: var(--ok);
+  margin: 0;
+  flex-shrink: 0;
+}
+
 .profile-item {
   appearance: none;
   border: 0;
   background: transparent;
   text-align: left;
-  padding: 9px 10px;
-  border-radius: 8px;
+  padding: 7px 8px;
+  border-radius: 6px;
   cursor: pointer;
+  flex: 1;
+  min-width: 0;
+  color: inherit;
 }
 
-.profile-item:hover {
+.profile-row:not(.active):hover {
   background: rgba(127, 127, 127, 0.12);
-}
-
-.profile-item.active {
-  background: var(--accent);
-  color: var(--accent-text);
 }
 
 .profile-item small {
@@ -217,6 +239,8 @@ button {
 .profile-actions {
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .shortcut-list {
@@ -275,12 +299,6 @@ button {
 
 .textarea.tall {
   min-height: 140px;
-}
-
-.password-wrap {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 6px;
 }
 
 .hotkey-button {

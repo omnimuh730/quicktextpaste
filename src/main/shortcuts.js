@@ -2,18 +2,21 @@ const { globalShortcut } = require("electron");
 const { acceleratorsFor } = require("./hotkey");
 const { pasteTextAsync } = require("./paste");
 
-function registerShortcuts(entries, { shouldPaste } = {}) {
+function registerShortcuts(snippets, { shouldPaste, getSnippetValue } = {}) {
   globalShortcut.unregisterAll();
 
   const results = [];
   const claimed = new Map();
 
-  for (const entry of entries) {
-    if (!entry.key || !entry.key.trim()) {
+  for (const snippet of snippets) {
+    const hotkey = (snippet.hotkey || "").trim();
+    if (!hotkey) {
       results.push({
-        profile: entry.profile,
-        name: entry.name,
-        key: entry.key,
+        snippetId: snippet.id,
+        profileId: snippet.profileId,
+        profile: snippet.profileName,
+        name: snippet.label,
+        key: snippet.hotkey,
         ok: true,
         skipped: true,
       });
@@ -22,12 +25,14 @@ function registerShortcuts(entries, { shouldPaste } = {}) {
 
     let accelerators;
     try {
-      accelerators = acceleratorsFor(entry.key);
+      accelerators = acceleratorsFor(hotkey);
     } catch (error) {
       results.push({
-        profile: entry.profile,
-        name: entry.name,
-        key: entry.key,
+        snippetId: snippet.id,
+        profileId: snippet.profileId,
+        profile: snippet.profileName,
+        name: snippet.label,
+        key: hotkey,
         ok: false,
         error: error.message,
       });
@@ -39,17 +44,20 @@ function registerShortcuts(entries, { shouldPaste } = {}) {
       .find(Boolean);
     if (conflict) {
       results.push({
-        profile: entry.profile,
-        name: entry.name,
-        key: entry.key,
+        snippetId: snippet.id,
+        profileId: snippet.profileId,
+        profile: snippet.profileName,
+        name: snippet.label,
+        key: hotkey,
         ok: false,
-        error: `Conflicts with ${conflict.name} in ${conflict.profile}`,
+        error: `Conflicts with ${conflict.label} in ${conflict.profileName}`,
       });
       continue;
     }
 
     let registeredAny = false;
     const errors = [];
+    const snippetId = snippet.id;
 
     for (const accelerator of accelerators) {
       try {
@@ -57,11 +65,16 @@ function registerShortcuts(entries, { shouldPaste } = {}) {
           if (shouldPaste && !shouldPaste()) {
             return;
           }
-          pasteTextAsync(entry.value);
+          const value = getSnippetValue
+            ? getSnippetValue(snippetId)
+            : snippet.value;
+          if (value != null) {
+            pasteTextAsync(value);
+          }
         });
         if (ok) {
           registeredAny = true;
-          claimed.set(accelerator, entry);
+          claimed.set(accelerator, snippet);
         } else {
           errors.push(`${accelerator} is already in use`);
         }
@@ -71,11 +84,15 @@ function registerShortcuts(entries, { shouldPaste } = {}) {
     }
 
     results.push({
-      profile: entry.profile,
-      name: entry.name,
-      key: entry.key,
+      snippetId: snippet.id,
+      profileId: snippet.profileId,
+      profile: snippet.profileName,
+      name: snippet.label,
+      key: hotkey,
       ok: registeredAny,
-      error: registeredAny ? undefined : errors.join("; ") || "Could not register hotkey",
+      error: registeredAny
+        ? undefined
+        : errors.join("; ") || "Could not register hotkey",
     });
   }
 

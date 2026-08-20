@@ -22,7 +22,6 @@ const state = {
   status: null,
   recordingIndex: null,
   saveTimer: null,
-  revealed: new Set(),
 };
 
 const els = {
@@ -42,12 +41,15 @@ const els = {
 };
 
 function selectedProfile() {
-  return state.profiles.find((profile) => profile.name === state.selected) ?? null;
+  return state.profiles.find((profile) => profile.id === state.selected) ?? null;
 }
 
-function registrationFor(profileName, entry) {
+function registrationFor(snippet) {
+  if (snippet.id == null) {
+    return null;
+  }
   return (state.status?.registrations || []).find(
-    (item) => item.profile === profileName && item.name === entry.name && item.key === entry.key
+    (item) => item.snippetId === snippet.id
   );
 }
 
@@ -91,6 +93,50 @@ function hideModal() {
   els.modal.classList.add("hidden");
 }
 
+function mergeIncomingProfiles(incoming) {
+  const incomingById = new Map(incoming.map((profile) => [profile.id, profile]));
+  const selected = selectedProfile();
+
+  state.profiles = incoming.map((profile) => {
+    const local = state.profiles.find((item) => item.id === profile.id);
+    if (local && selected && local.id === selected.id) {
+      return {
+        ...profile,
+        name: local.name,
+        snippets: local.snippets,
+      };
+    }
+    if (local) {
+      return {
+        ...profile,
+        snippets: local.snippets,
+      };
+    }
+    return profile;
+  });
+
+  if (state.selected && !incomingById.has(state.selected)) {
+    state.selected = state.profiles[0]?.id ?? null;
+  }
+}
+
+function applySavedIds(savedProfiles) {
+  const profile = selectedProfile();
+  const saved = savedProfiles.find((item) => item.id === profile?.id);
+  if (!profile || !saved) {
+    return;
+  }
+
+  profile.name = saved.name;
+  profile.enabled = saved.enabled;
+  profile.snippets.forEach((snippet, index) => {
+    if (saved.snippets[index]) {
+      snippet.id = saved.snippets[index].id;
+      snippet.kind = saved.snippets[index].kind;
+    }
+  });
+}
+
 function scheduleSave() {
   clearTimeout(state.saveTimer);
   state.saveTimer = setTimeout(() => {
@@ -106,20 +152,20 @@ async function saveSelected() {
     return;
   }
 
-  await window.quickPaste.saveProfile(profile);
-
   const nextName = els.profileName.value.trim();
   if (!nextName) {
     els.profileName.value = profile.name;
-    return;
+  } else {
+    profile.name = nextName;
   }
 
-  if (nextName !== profile.name) {
-    await window.quickPaste.renameProfile(profile.name, nextName);
-    profile.name = nextName;
-    state.selected = nextName;
-    renderSidebar();
-  }
+  const saved = await window.quickPaste.saveProfile({
+    id: profile.id,
+    name: profile.name,
+    snippets: profile.snippets,
+  });
+  applySavedIds(saved);
+  renderSidebar();
 }
 
 function renderBanner() {
@@ -150,32 +196,64 @@ function renderBanner() {
 function renderSidebar() {
   els.profileList.innerHTML = "";
   for (const profile of state.profiles) {
+    const row = document.createElement("div");
+    row.className = `profile-row${profile.id === state.selected ? " active" : ""}${
+      profile.enabled ? "" : " disabled"
+    }`;
+
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.className = "profile-enabled";
+    checkbox.checked = Boolean(profile.enabled);
+    checkbox.title = profile.enabled ? "Disable shortcuts" : "Enable shortcuts";
+    checkbox.addEventListener("click", (event) => event.stopPropagation());
+    checkbox.addEventListener("change", async () => {
+      try {
+        const profiles = await window.quickPaste.setEnabled(
+          profile.id,
+          checkbox.checked
+        );
+        mergeIncomingProfiles(profiles);
+        renderSidebar();
+        renderStatus();
+      } catch (error) {
+        checkbox.checked = profile.enabled;
+        els.statusText.textContent = error.message;
+      }
+    });
+
     const button = document.createElement("button");
-    button.className = `profile-item${profile.name === state.selected ? " active" : ""}`;
+    button.className = "profile-item";
     button.innerHTML = `<strong></strong><small></small>`;
     button.querySelector("strong").textContent = profile.name;
-    button.querySelector("small").textContent = `${profile.entries.length} shortcut${
-      profile.entries.length === 1 ? "" : "s"
-    }`;
+    const count = profile.snippets.length;
+    button.querySelector("small").textContent = `${count} shortcut${
+      count === 1 ? "" : "s"
+    } · ${profile.enabled ? "on" : "off"}`;
     button.addEventListener("click", () => {
-      state.selected = profile.name;
+      state.selected = profile.id;
       render();
     });
-    els.profileList.append(button);
+
+    row.append(checkbox, button);
+    els.profileList.append(row);
   }
 }
 
 function renderShortcuts(profile) {
   els.shortcutList.innerHTML = "";
 
-  profile.entries.forEach((entry, index) => {
+  profile.snippets.forEach((snippet, index) => {
     const card = document.createElement("article");
     card.className = "shortcut-card";
 
-    const nameField = field("Name", textInput(entry.name, (value) => {
-      entry.name = value;
-      scheduleSave();
-    }));
+    const nameField = field(
+      "Name",
+      textInput(snippet.label, (value) => {
+        snippet.label = value;
+        scheduleSave();
+      })
+    );
 
     const hotkeyField = document.createElement("label");
     hotkeyField.className = "field";
@@ -183,28 +261,35 @@ function renderShortcuts(profile) {
     hotkeyLabel.textContent = "Hotkey";
     const hotkeyButton = document.createElement("button");
     hotkeyButton.type = "button";
-    hotkeyButton.className = `hotkey-button${state.recordingIndex === index ? " recording" : ""}`;
+    hotkeyButton.className = `hotkey-button${
+      state.recordingIndex === index ? " recording" : ""
+    }`;
     hotkeyButton.textContent =
       state.recordingIndex === index
         ? "Press a shortcut…"
-        : entry.key || "Click to record";
+        : snippet.hotkey || "Click to record";
     hotkeyButton.addEventListener("click", () => {
       state.recordingIndex = index;
       render();
     });
     const hotkeyError = document.createElement("div");
     hotkeyError.className = "hotkey-error";
-    const registration = registrationFor(profile.name, entry);
-    hotkeyError.textContent = registration && !registration.ok ? registration.error : "";
+    const registration = registrationFor(snippet);
+    if (!profile.enabled && snippet.hotkey) {
+      hotkeyError.textContent = "Profile disabled";
+    } else {
+      hotkeyError.textContent =
+        registration && !registration.ok ? registration.error : "";
+    }
     hotkeyField.append(hotkeyLabel, hotkeyButton, hotkeyError);
 
-    const valueField = field("Value", valueInput(profile.name, entry, index));
+    const valueField = field("Value", valueInput(snippet));
 
     const remove = document.createElement("button");
     remove.className = "ghost-button danger";
     remove.textContent = "Delete";
     remove.addEventListener("click", () => {
-      profile.entries.splice(index, 1);
+      profile.snippets.splice(index, 1);
       scheduleSave();
       render();
     });
@@ -231,44 +316,18 @@ function textInput(value, onInput) {
   return input;
 }
 
-function valueInput(profileName, entry, index) {
-  const isPassword = entry.name.toLowerCase() === "password";
-  const isLong = entry.name.toLowerCase().includes("cover") || entry.value.includes("\n");
-
-  if (isPassword) {
-    const wrap = document.createElement("div");
-    wrap.className = "password-wrap";
-    const input = document.createElement("input");
-    input.className = "text-input";
-    const revealedKey = `${profileName}:${index}`;
-    input.type = state.revealed.has(revealedKey) ? "text" : "password";
-    input.value = entry.value;
-    input.addEventListener("input", () => {
-      entry.value = input.value;
-      scheduleSave();
-    });
-    const toggle = document.createElement("button");
-    toggle.type = "button";
-    toggle.className = "secondary-button";
-    toggle.textContent = input.type === "password" ? "Show" : "Hide";
-    toggle.addEventListener("click", () => {
-      if (state.revealed.has(revealedKey)) {
-        state.revealed.delete(revealedKey);
-      } else {
-        state.revealed.add(revealedKey);
-      }
-      render();
-    });
-    wrap.append(input, toggle);
-    return wrap;
-  }
-
+function valueInput(snippet) {
+  const isLong =
+    snippet.kind === "multiline" || (snippet.value || "").includes("\n");
   const textarea = document.createElement("textarea");
   textarea.className = `textarea${isLong ? " tall" : ""}`;
   textarea.rows = isLong ? 8 : 2;
-  textarea.value = entry.value;
+  textarea.value = snippet.value;
   textarea.addEventListener("input", () => {
-    entry.value = textarea.value;
+    snippet.value = textarea.value;
+    if (textarea.value.includes("\n")) {
+      snippet.kind = "multiline";
+    }
     scheduleSave();
   });
   return textarea;
@@ -281,11 +340,17 @@ function updateHotkeyErrors() {
   }
 
   const errors = els.shortcutList.querySelectorAll(".hotkey-error");
-  profile.entries.forEach((entry, index) => {
-    const registration = registrationFor(profile.name, entry);
-    if (errors[index]) {
-      errors[index].textContent = registration && !registration.ok ? registration.error : "";
+  profile.snippets.forEach((snippet, index) => {
+    if (!errors[index]) {
+      return;
     }
+    if (!profile.enabled && snippet.hotkey) {
+      errors[index].textContent = "Profile disabled";
+      return;
+    }
+    const registration = registrationFor(snippet);
+    errors[index].textContent =
+      registration && !registration.ok ? registration.error : "";
   });
 }
 
@@ -295,18 +360,23 @@ function renderStatus() {
     return;
   }
 
-  const count = (state.status.registrations || []).filter((item) => item.ok && !item.skipped).length;
+  const count = (state.status.registrations || []).filter(
+    (item) => item.ok && !item.skipped
+  ).length;
   const listening = state.status.listening ? "Listening" : "Paused";
+  const enabled = state.status.enabledProfileCount ?? 0;
   els.listenToggle.checked = state.status.listening;
-  els.statusText.textContent = `${listening} · ${count} hotkey${count === 1 ? "" : "s"} · ${state.status.settingsDir}`;
+  els.statusText.textContent = `${listening} · ${count} hotkey${
+    count === 1 ? "" : "s"
+  } from ${enabled} profile${enabled === 1 ? "" : "s"}`;
 }
 
 function render() {
   if (!state.selected && state.profiles[0]) {
-    state.selected = state.profiles[0].name;
+    state.selected = state.profiles[0].id;
   }
   if (state.selected && !selectedProfile()) {
-    state.selected = state.profiles[0]?.name ?? null;
+    state.selected = state.profiles[0]?.id ?? null;
   }
 
   renderBanner();
@@ -345,8 +415,9 @@ els.modalForm.addEventListener("submit", async (event) => {
     return;
   }
   try {
-    state.profiles = await window.quickPaste.createProfile(name);
-    state.selected = name;
+    const result = await window.quickPaste.createProfile(name);
+    state.profiles = result.profiles;
+    state.selected = result.createdId;
     hideModal();
     render();
   } catch (error) {
@@ -359,9 +430,30 @@ document.getElementById("add-shortcut").addEventListener("click", () => {
   if (!profile) {
     return;
   }
-  profile.entries.push({ name: "New shortcut", value: "", key: "" });
+  profile.snippets.push({
+    label: "New shortcut",
+    value: "",
+    hotkey: "",
+    kind: "text",
+  });
   scheduleSave();
   render();
+});
+
+document.getElementById("enable-only").addEventListener("click", async () => {
+  const profile = selectedProfile();
+  if (!profile) {
+    return;
+  }
+  try {
+    const profiles = await window.quickPaste.enableOnly(profile.id);
+    mergeIncomingProfiles(profiles);
+    renderSidebar();
+    renderStatus();
+    updateHotkeyErrors();
+  } catch (error) {
+    els.statusText.textContent = error.message;
+  }
 });
 
 document.getElementById("delete-profile").addEventListener("click", async () => {
@@ -372,8 +464,8 @@ document.getElementById("delete-profile").addEventListener("click", async () => 
   if (!window.confirm(`Delete profile “${profile.name}”?`)) {
     return;
   }
-  state.profiles = await window.quickPaste.deleteProfile(profile.name);
-  state.selected = state.profiles[0]?.name ?? null;
+  state.profiles = await window.quickPaste.deleteProfile(profile.id);
+  state.selected = state.profiles[0]?.id ?? null;
   render();
 });
 
@@ -385,11 +477,11 @@ els.profileName.addEventListener("change", () => {
 
 els.listenToggle.addEventListener("change", async () => {
   state.status = await window.quickPaste.setListening(els.listenToggle.checked);
-  render();
+  renderStatus();
 });
 
-document.getElementById("open-settings").addEventListener("click", () => {
-  window.quickPaste.openSettingsFolder();
+document.getElementById("open-data").addEventListener("click", () => {
+  window.quickPaste.openDataFolder();
 });
 
 window.addEventListener("keydown", (event) => {
@@ -407,8 +499,8 @@ window.addEventListener("keydown", (event) => {
     return;
   }
   const profile = selectedProfile();
-  if (profile?.entries[state.recordingIndex]) {
-    profile.entries[state.recordingIndex].key = hotkey;
+  if (profile?.snippets[state.recordingIndex]) {
+    profile.snippets[state.recordingIndex].hotkey = hotkey;
     state.recordingIndex = null;
     scheduleSave();
     render();
@@ -419,6 +511,12 @@ window.quickPaste.onStatus((status) => {
   state.status = status;
   renderBanner();
   renderStatus();
+  updateHotkeyErrors();
+});
+
+window.quickPaste.onProfiles((profiles) => {
+  mergeIncomingProfiles(profiles);
+  renderSidebar();
   updateHotkeyErrors();
 });
 
