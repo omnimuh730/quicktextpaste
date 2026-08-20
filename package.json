@@ -3,11 +3,16 @@
   "productName": "QuickTextPaste",
   "version": "0.1.0",
   "description": "QuickTextPaste-style hotkey text paster for macOS",
+  "author": "QuickTextPaste",
+  "license": "MIT",
   "main": "src/main/index.js",
   "scripts": {
     "start": "electron .",
     "dev": "electron .",
-    "postinstall": "node node_modules/koffi/src/cnoke/cnoke.js -P node_modules/koffi -D src/koffi --prebuild && electron-rebuild -f -w better-sqlite3"
+    "postinstall": "node node_modules/koffi/src/cnoke/cnoke.js -P node_modules/koffi -D node_modules/koffi/src/koffi --prebuild && electron-rebuild -f -w better-sqlite3",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder --mac",
+    "dist:mac": "electron-builder --mac dmg zip"
   },
   "dependencies": {
     "better-sqlite3": "^11.10.0",
@@ -15,6 +20,57 @@
   },
   "devDependencies": {
     "@electron/rebuild": "^4.0.1",
-    "electron": "^36.9.2"
+    "electron": "^36.9.2",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.quicktextpaste.app",
+    "productName": "QuickTextPaste",
+    "copyright": "Copyright © QuickTextPaste",
+    "files": [
+      "src/**/*",
+      "settings/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "**/*.{node,dylib}",
+      "node_modules/better-sqlite3/**",
+      "node_modules/koffi/**"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "mac": {
+      "category": "public.app-category.utilities",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "artifactName": "QuickTextPaste-${version}-mac.${ext}",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "extendInfo": {
+        "LSUIElement": true,
+        "NSHighResolutionCapable": true
+      }
+    },
+    "dmg": {
+      "title": "QuickTextPaste ${version}",
+      "artifactName": "QuickTextPaste-${version}-mac.${ext}",
+      "contents": [
+        {
+          "x": 130,
+          "y": 220
+        },
+        {
+          "x": 410,
+          "y": 220,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    }
   }
 }

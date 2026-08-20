@@ -2,6 +2,7 @@ const { Tray, Menu, nativeImage } = require("electron");
 
 let tray = null;
 let handlers = {};
+let contextMenu = null;
 
 function makeIcon() {
   const svg = `
@@ -27,8 +28,21 @@ function createTray(nextHandlers) {
   tray = new Tray(makeIcon());
   tray.setToolTip("QuickTextPaste");
   if (process.platform === "darwin" && tray.getImage().isEmpty()) {
-    tray.setTitle("QTP");
+    tray.setTitle("");
   }
+
+  tray.on("click", () => {
+    handlers.showWindow();
+  });
+  tray.on("double-click", () => {
+    handlers.showWindow();
+  });
+  tray.on("right-click", () => {
+    if (contextMenu) {
+      tray.popUpContextMenu(contextMenu);
+    }
+  });
+
   rebuildTray();
   return tray;
 }
@@ -58,7 +72,7 @@ function rebuildTray() {
           click: () => handlers.enableOnly(profile.id),
         }));
 
-  const template = [
+  contextMenu = Menu.buildFromTemplate([
     {
       label: "Open QuickTextPaste",
       click: () => handlers.showWindow(),
@@ -79,10 +93,11 @@ function rebuildTray() {
       submenu: enableOnlyItems,
     },
     { type: "separator" },
-    { role: "quit" },
-  ];
-
-  tray.setContextMenu(Menu.buildFromTemplate(template));
+    {
+      label: "Quit QuickTextPaste",
+      click: () => handlers.quitApp(),
+    },
+  ]);
 }
 
 module.exports = {

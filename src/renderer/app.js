@@ -286,9 +286,8 @@ function renderShortcuts(profile) {
 
     const nameRegion = document.createElement("div");
     nameRegion.className = "tile-name-region";
-    const nameInput = document.createElement("textarea");
+    const nameInput = document.createElement("input");
     nameInput.className = "tile-name";
-    nameInput.rows = 2;
     nameInput.placeholder = "Name";
     nameInput.value = snippet.label;
     nameInput.addEventListener("input", () => {

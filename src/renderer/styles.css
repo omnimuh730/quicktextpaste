@@ -307,8 +307,15 @@ textarea {
   letter-spacing: -0.03em;
   line-height: 1.25;
   text-align: center;
+  overflow: hidden;
   resize: none;
-  field-sizing: content;
+}
+
+.tile-name::-webkit-scrollbar,
+.tile-value::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .tile-name:focus {

@@ -19,6 +19,7 @@ function createWindow() {
     titleBarStyle: "hiddenInset",
     trafficLightPosition: { x: 16, y: 18 },
     backgroundColor: "#F7F7F7",
+    skipTaskbar: true,
     show: false,
     webPreferences: {
       preload: path.join(__dirname, "../preload/index.js"),
@@ -35,7 +36,7 @@ function createWindow() {
   });
 
   mainWindow.on("close", (event) => {
-    if (process.platform === "darwin" && !isQuitting) {
+    if (!isQuitting) {
       event.preventDefault();
       mainWindow.hide();
     }
@@ -49,10 +50,14 @@ function createWindow() {
 function showWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) {
     createWindow();
-    return;
   }
   mainWindow.show();
   mainWindow.focus();
+}
+
+function quitApp() {
+  isQuitting = true;
+  app.quit();
 }
 
 function createMenu() {
@@ -153,6 +158,9 @@ app.setName("QuickTextPaste");
 app.setPath("userData", path.join(app.getPath("appData"), "QuickTextPaste"));
 
 app.whenReady().then(() => {
+  if (process.platform === "darwin") {
+    app.dock.hide();
+  }
   db.open();
   createMenu();
   createWindow();
@@ -160,6 +168,7 @@ app.whenReady().then(() => {
     listProfiles: () => db.listProfiles(),
     isListening: () => db.isListening(),
     showWindow,
+    quitApp,
     setListening: (listening) => applyListening(listening),
     setEnabled: (id, enabled) => {
       db.setEnabled(id, enabled);
@@ -173,22 +182,21 @@ app.whenReady().then(() => {
   refreshShortcuts();
 
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
-    } else {
-      showWindow();
-    }
+    showWindow();
   });
 });
 
 app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") {
-    app.quit();
-  }
+  // Keep running in the tray.
 });
 
-app.on("before-quit", () => {
-  isQuitting = true;
+app.on("before-quit", (event) => {
+  if (!isQuitting) {
+    event.preventDefault();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.hide();
+    }
+  }
 });
 
 app.on("will-quit", () => {
