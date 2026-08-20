@@ -1,0 +1,99 @@
+@font-face {
+  font-family: "Nunito Sans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/nunito-sans-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Nunito Sans";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("fonts/nunito-sans-600.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Nunito Sans";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("fonts/nunito-sans-700.woff2") format("woff2");
+}
+
+:root {
+  --color-rausch: #ff385c;
+  --color-rausch-hover: #d90b63;
+  --color-rausch-soft: #ff385c1f;
+  --color-hof: #222222;
+  --color-foggy: #6a6a6a;
+  --color-deco: #b0b0b0;
+  --color-snow: #ffffff;
+  --color-fog: #f7f7f7;
+  --color-border: #dddddd;
+  --color-babu: #008a79;
+  --color-arches: #e07912;
+  --wash-sand: #f6d6c8;
+  --wash-sage: #d4e5d0;
+  --wash-sky: #d4e4f4;
+  --wash-lilac: #e8d5f2;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  --radius-s: 8px;
+  --radius-m: 12px;
+  --radius-l: 16px;
+  --radius-xl: 24px;
+  --radius-pill: 999px;
+
+  --text-display: 32px;
+  --text-title: 26px;
+  --text-heading: 18px;
+  --text-body: 14px;
+  --text-caption: 12px;
+  --leading-display: 38px;
+  --leading-title: 32px;
+  --leading-heading: 24px;
+  --leading-body: 20px;
+  --leading-caption: 16px;
+  --weight-regular: 400;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  --shadow-card: 0 6px 16px rgba(0, 0, 0, 0.12);
+  --shadow-float: 0 8px 28px rgba(0, 0, 0, 0.12);
+
+  --font: "Nunito Sans", "Airbnb Cereal VF", Circular, Inter, -apple-system,
+    BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+
+      --titlebar-height: 56px;
+      --sidebar-width: 252px;
+      --sidebar-rail: 76px;
+
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-hof: #f7f7f7;
+    --color-foggy: #b0b0b0;
+    --color-deco: #6a6a6a;
+    --color-snow: #222222;
+    --color-fog: #000000;
+    --color-border: #3f3f3f;
+    --color-rausch-soft: #ff385c33;
+    --wash-sand: #5a4038;
+    --wash-sage: #3a4a3c;
+    --wash-sky: #334155;
+    --wash-lilac: #4a3a55;
+    --shadow-card: 0 6px 16px rgba(0, 0, 0, 0.4);
+    --shadow-float: 0 8px 28px rgba(0, 0, 0, 0.5);
+  }
+}

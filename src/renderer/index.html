@@ -4,46 +4,70 @@
     <meta charset="UTF-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; style-src 'self'; script-src 'self'"
+      content="default-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>QuickTextPaste</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="components.css" />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <div class="titlebar">
-      <div class="titlebar-label">QuickTextPaste</div>
-      <label class="listen-toggle">
+    <header class="chrome">
+      <div class="chrome-brand">
+        <span class="mark">Q</span>
+        <span>QuickTextPaste</span>
+      </div>
+      <label class="switch">
         <input id="listen-toggle" type="checkbox" checked />
-        <span>Listening</span>
+        <span class="switch-track"></span>
+        <span id="listen-copy" class="switch-copy">Listening</span>
       </label>
-    </div>
+    </header>
 
     <div id="banner" class="banner hidden"></div>
 
-    <div class="app">
+    <div id="app" class="app">
       <aside class="sidebar">
         <div class="sidebar-header">
-          <span>Profiles</span>
-          <button id="add-profile" class="icon-button" title="New profile">+</button>
+          <div class="sidebar-heading">
+            <p class="eyebrow">Workspace</p>
+            <h1>Profiles</h1>
+          </div>
+          <div class="sidebar-tools">
+            <button id="toggle-sidebar" class="tool" title="Collapse sidebar" aria-label="Collapse sidebar">
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                <path d="M11.5 4.5 7 9l4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+            <button id="add-profile" class="tool" title="New profile" aria-label="New profile">
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+                <path d="M9 4v10M4 9h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+              </svg>
+            </button>
+          </div>
         </div>
         <nav id="profile-list" class="profile-list"></nav>
       </aside>
 
       <main class="main">
         <div id="empty-state" class="empty hidden">
+          <span class="mark">Q</span>
           <h1>No profiles yet</h1>
-          <p>Create a profile to bind text snippets to hotkeys.</p>
-          <button id="empty-add-profile" class="primary-button">New profile</button>
+          <p>Create a profile and bind snippets to hotkeys, the way you’d save a favorite stay.</p>
+          <button id="empty-add-profile" class="btn btn-primary">New profile</button>
         </div>
 
         <section id="profile-view" class="profile-view hidden">
           <header class="profile-header">
-            <input id="profile-name" class="profile-name" />
+            <div class="profile-heading">
+              <p id="profile-kicker" class="eyebrow">Shortcuts</p>
+              <input id="profile-name" class="profile-name" />
+            </div>
             <div class="profile-actions">
-              <button id="enable-only" class="secondary-button">Use only this profile</button>
-              <button id="add-shortcut" class="secondary-button">Add shortcut</button>
-              <button id="delete-profile" class="danger-button">Delete profile</button>
+              <button id="enable-only" class="btn btn-secondary">Use only this profile</button>
+              <button id="add-shortcut" class="btn btn-primary">Add shortcut</button>
+              <button id="delete-profile" class="btn btn-danger">Delete profile</button>
             </div>
           </header>
           <div id="shortcut-list" class="shortcut-list"></div>
@@ -53,17 +77,17 @@
 
     <footer class="statusbar">
       <span id="status-text">Loading…</span>
-      <button id="open-data" class="link-button">Open data folder</button>
+      <button id="open-data" class="btn btn-text">Open data folder</button>
     </footer>
 
     <div id="modal" class="modal hidden">
       <form id="modal-form" class="modal-card">
         <h2 id="modal-title">New profile</h2>
-        <p id="modal-copy">Choose a name for this profile.</p>
-        <input id="modal-input" type="text" placeholder="Profile name" required />
+        <p id="modal-copy">Give this profile a name. You can turn its shortcuts on or off anytime.</p>
+        <input id="modal-input" class="input" type="text" placeholder="Profile name" required />
         <div class="modal-actions">
-          <button type="button" id="modal-cancel" class="secondary-button">Cancel</button>
-          <button type="submit" class="primary-button">Create</button>
+          <button type="button" id="modal-cancel" class="btn btn-secondary">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create</button>
         </div>
       </form>
     </div>

@@ -24,13 +24,17 @@ const state = {
   saveTimer: null,
 };
 
+const WASHES = ["sand", "sage", "sky", "lilac"];
+
 const els = {
   listenToggle: document.getElementById("listen-toggle"),
+  listenCopy: document.getElementById("listen-copy"),
   banner: document.getElementById("banner"),
   profileList: document.getElementById("profile-list"),
   emptyState: document.getElementById("empty-state"),
   profileView: document.getElementById("profile-view"),
   profileName: document.getElementById("profile-name"),
+  profileKicker: document.getElementById("profile-kicker"),
   shortcutList: document.getElementById("shortcut-list"),
   statusText: document.getElementById("status-text"),
   modal: document.getElementById("modal"),
@@ -39,6 +43,19 @@ const els = {
   modalCopy: document.getElementById("modal-copy"),
   modalInput: document.getElementById("modal-input"),
 };
+
+function initials(name) {
+  return String(name || "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join("");
+}
+
+function washFor(id) {
+  return WASHES[Math.abs(Number(id) || 0) % WASHES.length];
+}
 
 function selectedProfile() {
   return state.profiles.find((profile) => profile.id === state.selected) ?? null;
@@ -183,7 +200,7 @@ function renderBanner() {
     "macOS Accessibility permission is required to paste into other apps.";
 
   const button = document.createElement("button");
-  button.className = "secondary-button";
+  button.className = "btn btn-secondary";
   button.textContent = "Request access";
   button.addEventListener("click", async () => {
     state.status = await window.quickPaste.promptAccessibility();
@@ -201,11 +218,12 @@ function renderSidebar() {
       profile.enabled ? "" : " disabled"
     }`;
 
+    const enable = document.createElement("label");
+    enable.className = "switch switch-sm";
+    enable.title = profile.enabled ? "Disable shortcuts" : "Enable shortcuts";
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
-    checkbox.className = "profile-enabled";
     checkbox.checked = Boolean(profile.enabled);
-    checkbox.title = profile.enabled ? "Disable shortcuts" : "Enable shortcuts";
     checkbox.addEventListener("click", (event) => event.stopPropagation());
     checkbox.addEventListener("change", async () => {
       try {
@@ -221,6 +239,14 @@ function renderSidebar() {
         els.statusText.textContent = error.message;
       }
     });
+    const track = document.createElement("span");
+    track.className = "switch-track";
+    enable.append(checkbox, track);
+
+    const avatar = document.createElement("div");
+    avatar.className = `avatar wash-${washFor(profile.id)}`;
+    avatar.textContent = initials(profile.name) || "P";
+    avatar.title = profile.name;
 
     const button = document.createElement("button");
     button.className = "profile-item";
@@ -229,13 +255,21 @@ function renderSidebar() {
     const count = profile.snippets.length;
     button.querySelector("small").textContent = `${count} shortcut${
       count === 1 ? "" : "s"
-    } · ${profile.enabled ? "on" : "off"}`;
+    } · ${profile.enabled ? "On" : "Off"}`;
     button.addEventListener("click", () => {
       state.selected = profile.id;
       render();
     });
 
-    row.append(checkbox, button);
+    row.addEventListener("click", (event) => {
+      if (event.target.closest(".switch")) {
+        return;
+      }
+      state.selected = profile.id;
+      render();
+    });
+
+    row.append(enable, avatar, button);
     els.profileList.append(row);
   }
 }
@@ -245,48 +279,69 @@ function renderShortcuts(profile) {
 
   profile.snippets.forEach((snippet, index) => {
     const card = document.createElement("article");
-    card.className = "shortcut-card";
+    card.className = "card tile";
 
-    const nameField = field(
-      "Name",
-      textInput(snippet.label, (value) => {
-        snippet.label = value;
-        scheduleSave();
-      })
-    );
+    const face = document.createElement("div");
+    face.className = "tile-face";
 
-    const hotkeyField = document.createElement("label");
-    hotkeyField.className = "field";
-    const hotkeyLabel = document.createElement("span");
-    hotkeyLabel.textContent = "Hotkey";
+    const nameRegion = document.createElement("div");
+    nameRegion.className = "tile-name-region";
+    const nameInput = document.createElement("textarea");
+    nameInput.className = "tile-name";
+    nameInput.rows = 2;
+    nameInput.placeholder = "Name";
+    nameInput.value = snippet.label;
+    nameInput.addEventListener("input", () => {
+      snippet.label = nameInput.value;
+      scheduleSave();
+    });
+    nameRegion.append(nameInput);
+
     const hotkeyButton = document.createElement("button");
     hotkeyButton.type = "button";
-    hotkeyButton.className = `hotkey-button${
+    hotkeyButton.className = `tile-hotkey${
       state.recordingIndex === index ? " recording" : ""
     }`;
     hotkeyButton.textContent =
       state.recordingIndex === index
-        ? "Press a shortcut…"
-        : snippet.hotkey || "Click to record";
-    hotkeyButton.addEventListener("click", () => {
+        ? "Press keys"
+        : snippet.hotkey || "Set hotkey";
+    hotkeyButton.addEventListener("click", (event) => {
+      event.stopPropagation();
       state.recordingIndex = index;
       render();
     });
+
+    face.append(nameRegion, hotkeyButton);
+
+    const reveal = document.createElement("div");
+    reveal.className = "tile-reveal";
+
+    const value = document.createElement("textarea");
+    value.className = "tile-value";
+    value.placeholder = "Text to paste";
+    value.value = snippet.value;
+    value.addEventListener("input", () => {
+      snippet.value = value.value;
+      if (value.value.includes("\n")) {
+        snippet.kind = "multiline";
+      }
+      scheduleSave();
+    });
+
+    const foot = document.createElement("div");
+    foot.className = "tile-reveal-foot";
     const hotkeyError = document.createElement("div");
     hotkeyError.className = "hotkey-error";
     const registration = registrationFor(snippet);
     if (!profile.enabled && snippet.hotkey) {
-      hotkeyError.textContent = "Profile disabled";
-    } else {
-      hotkeyError.textContent =
-        registration && !registration.ok ? registration.error : "";
+      hotkeyError.textContent = "Off";
+    } else if (registration && !registration.ok) {
+      hotkeyError.textContent = registration.error;
     }
-    hotkeyField.append(hotkeyLabel, hotkeyButton, hotkeyError);
-
-    const valueField = field("Value", valueInput(snippet));
 
     const remove = document.createElement("button");
-    remove.className = "ghost-button danger";
+    remove.className = "btn btn-danger btn-sm";
     remove.textContent = "Delete";
     remove.addEventListener("click", () => {
       profile.snippets.splice(index, 1);
@@ -294,23 +349,16 @@ function renderShortcuts(profile) {
       render();
     });
 
-    card.append(nameField, hotkeyField, valueField, remove);
+    foot.append(hotkeyError, remove);
+    reveal.append(value, foot);
+    card.append(face, reveal);
     els.shortcutList.append(card);
   });
 }
 
-function field(label, control) {
-  const wrap = document.createElement("label");
-  wrap.className = "field";
-  const span = document.createElement("span");
-  span.textContent = label;
-  wrap.append(span, control);
-  return wrap;
-}
-
 function textInput(value, onInput) {
   const input = document.createElement("input");
-  input.className = "text-input";
+  input.className = "input input-compact";
   input.value = value;
   input.addEventListener("input", () => onInput(input.value));
   return input;
@@ -319,10 +367,27 @@ function textInput(value, onInput) {
 function valueInput(snippet) {
   const isLong =
     snippet.kind === "multiline" || (snippet.value || "").includes("\n");
+  if (!isLong) {
+    const input = document.createElement("input");
+    input.className = "input input-compact";
+    input.value = snippet.value;
+    input.addEventListener("input", () => {
+      snippet.value = input.value;
+      scheduleSave();
+    });
+    return input;
+  }
+
   const textarea = document.createElement("textarea");
-  textarea.className = `textarea${isLong ? " tall" : ""}`;
-  textarea.rows = isLong ? 8 : 2;
+  textarea.className = "input-area input-compact";
+  textarea.rows = 2;
   textarea.value = snippet.value;
+  textarea.addEventListener("focus", () => {
+    textarea.rows = 5;
+  });
+  textarea.addEventListener("blur", () => {
+    textarea.rows = 2;
+  });
   textarea.addEventListener("input", () => {
     snippet.value = textarea.value;
     if (textarea.value.includes("\n")) {
@@ -366,9 +431,20 @@ function renderStatus() {
   const listening = state.status.listening ? "Listening" : "Paused";
   const enabled = state.status.enabledProfileCount ?? 0;
   els.listenToggle.checked = state.status.listening;
-  els.statusText.textContent = `${listening} · ${count} hotkey${
+  if (els.listenCopy) {
+    els.listenCopy.textContent = listening;
+  }
+  els.statusText.textContent = `${listening} · ${count} live hotkey${
     count === 1 ? "" : "s"
   } from ${enabled} profile${enabled === 1 ? "" : "s"}`;
+
+  const profile = selectedProfile();
+  if (els.profileKicker && profile) {
+    const bound = profile.snippets.filter((snippet) => snippet.hotkey).length;
+    els.profileKicker.textContent = profile.enabled
+      ? `${bound} hotkey${bound === 1 ? "" : "s"} ready`
+      : "This profile is off";
+  }
 }
 
 function render() {
@@ -399,6 +475,7 @@ function render() {
 }
 
 async function load() {
+  applySidebar();
   state.profiles = await window.quickPaste.listProfiles();
   state.status = await window.quickPaste.getStatus();
   render();
@@ -407,6 +484,19 @@ async function load() {
 document.getElementById("add-profile").addEventListener("click", showModal);
 document.getElementById("empty-add-profile").addEventListener("click", showModal);
 document.getElementById("modal-cancel").addEventListener("click", hideModal);
+document.getElementById("toggle-sidebar").addEventListener("click", () => {
+  const collapsed = !document.getElementById("app").classList.contains("is-collapsed");
+  localStorage.setItem("qtp-sidebar-collapsed", collapsed ? "1" : "0");
+  applySidebar();
+});
+
+function applySidebar() {
+  const collapsed = localStorage.getItem("qtp-sidebar-collapsed") === "1";
+  document.getElementById("app").classList.toggle("is-collapsed", collapsed);
+  const button = document.getElementById("toggle-sidebar");
+  button.title = collapsed ? "Expand sidebar" : "Collapse sidebar";
+  button.setAttribute("aria-label", button.title);
+}
 
 els.modalForm.addEventListener("submit", async (event) => {
   event.preventDefault();

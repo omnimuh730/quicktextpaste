@@ -1,0 +1,16 @@
+---
+description: Airbnb-matching design language for QuickTextPaste UI
+alwaysApply: true
+---
+
+# Design language
+
+Match Airbnb DLS (guest + hosting): generous whitespace, rounded cards, thin icons, high-contrast type. Light theme is canonical.
+
+- Brand accent is **Rausch**, used sparingly (active, listening, focus).
+- Primary actions are **Hof black pills**, not Rausch, except true brand moments.
+- Surfaces are **Snow** cards on **Fog** page background.
+- Never use iOS blue, Material purple, or system accent as brand color.
+- 8px spacing grid. Do not invent one-off padding.
+- Put new values in `src/renderer/tokens.css`. Do not hardcode hex in layout CSS.
+- Follow `ui-tokens` and `ui-components` rules when editing `src/renderer/**`.

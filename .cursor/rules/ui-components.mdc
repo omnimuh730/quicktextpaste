@@ -1,0 +1,36 @@
+---
+description: Airbnb DLS component recipes for the renderer
+globs: src/renderer/**
+alwaysApply: false
+---
+
+# Components
+
+Use classes from `src/renderer/components.css`. Do not add one-off button colors.
+
+## Buttons
+
+- `btn btn-primary` — Hof fill, snow text, pill. Main action (Create, Add shortcut).
+- `btn btn-secondary` — snow fill, hof text, border. Cancel, Use only this.
+- `btn btn-brand` — Rausch fill. Rare; listening/brand only.
+- `btn btn-danger` — text-only Rausch. Destructive.
+- `btn btn-icon` — 32px circle, thin + / close.
+
+## Inputs
+
+`input` / `input-area`: 12px radius, border deco, 16px padding. Focus ring 2px Rausch, not blue.
+
+## Cards and lists
+
+- `card` — snow, radius L, `--shadow-card`, 24px padding.
+- Sidebar rows: fog hover, fog selected. Never invert to a filled blue chip.
+- Enabled checkbox uses Babu; selected row stays readable black-on-fog.
+
+## Chrome
+
+Floating whitespace, not dense toolbars. Title is a heading, not a tiny macOS caption. Status is caption, not a heavy bar.
+
+```html
+<button class="btn btn-primary">Add shortcut</button>
+<button class="btn btn-secondary">Cancel</button>
+```

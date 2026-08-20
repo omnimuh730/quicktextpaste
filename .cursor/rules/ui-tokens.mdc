@@ -1,0 +1,38 @@
+---
+description: Airbnb DLS color, type, space, and radius tokens
+globs: src/renderer/**
+alwaysApply: false
+---
+
+# Tokens
+
+Source of truth: `src/renderer/tokens.css`. Use CSS variables only.
+
+## Color
+
+| Token | Role |
+| --- | --- |
+| `--color-rausch` `#FF385C` | Brand, selected range, listening on |
+| `--color-hof` `#222222` | Headings, primary buttons, icon strokes |
+| `--color-foggy` `#6A6A6A` | Secondary text |
+| `--color-snow` `#FFFFFF` | Cards, chrome |
+| `--color-fog` `#F7F7F7` | Page background |
+| `--color-border` `#DDDDDD` | Dividers, input rings |
+| `--color-babu` `#008A79` | Success / enabled |
+
+## Type
+
+Stack: `"Nunito Sans", Inter, -apple-system, "Helvetica Neue", sans-serif` (Cereal/Circular if present).
+
+- Title `26/32` weight 700, tracking `-0.02em`
+- Heading `18/24` weight 600
+- Body `14/20` weight 400
+- Caption `12/16` weight 400, foggy
+
+## Space and shape
+
+`--space-2` 8, `--space-4` 16, `--space-5` 24, `--space-6` 32.
+
+`--radius-m` 12 inputs, `--radius-l` 16 cards, `--radius-xl` 24 panels, `--radius-pill` 999.
+
+Shadow: `--shadow-card` only. No heavy or colored glow.

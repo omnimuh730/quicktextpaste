@@ -11,14 +11,14 @@ let isQuitting = false;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 1040,
-    height: 740,
-    minWidth: 860,
-    minHeight: 580,
+    width: 1140,
+    height: 800,
+    minWidth: 920,
+    minHeight: 640,
     title: "QuickTextPaste",
     titleBarStyle: "hiddenInset",
     trafficLightPosition: { x: 16, y: 18 },
-    backgroundColor: "#f3f3f7",
+    backgroundColor: "#F7F7F7",
     show: false,
     webPreferences: {
       preload: path.join(__dirname, "../preload/index.js"),
