@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self'; script-src 'self'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>QuickTextPaste</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="titlebar">
+      <div class="titlebar-label">QuickTextPaste</div>
+      <label class="listen-toggle">
+        <input id="listen-toggle" type="checkbox" checked />
+        <span>Listening</span>
+      </label>
+    </div>
+
+    <div id="banner" class="banner hidden"></div>
+
+    <div class="app">
+      <aside class="sidebar">
+        <div class="sidebar-header">
+          <span>Profiles</span>
+          <button id="add-profile" class="icon-button" title="New profile">+</button>
+        </div>
+        <nav id="profile-list" class="profile-list"></nav>
+      </aside>
+
+      <main class="main">
+        <div id="empty-state" class="empty hidden">
+          <h1>No profiles yet</h1>
+          <p>Create a profile to bind text snippets to hotkeys.</p>
+          <button id="empty-add-profile" class="primary-button">New profile</button>
+        </div>
+
+        <section id="profile-view" class="profile-view hidden">
+          <header class="profile-header">
+            <input id="profile-name" class="profile-name" />
+            <div class="profile-actions">
+              <button id="add-shortcut" class="secondary-button">Add shortcut</button>
+              <button id="delete-profile" class="danger-button">Delete profile</button>
+            </div>
+          </header>
+          <div id="shortcut-list" class="shortcut-list"></div>
+        </section>
+      </main>
+    </div>
+
+    <footer class="statusbar">
+      <span id="status-text">Loading…</span>
+      <button id="open-settings" class="link-button">Open settings folder</button>
+    </footer>
+
+    <div id="modal" class="modal hidden">
+      <form id="modal-form" class="modal-card">
+        <h2 id="modal-title">New profile</h2>
+        <p id="modal-copy">Choose a name for this profile.</p>
+        <input id="modal-input" type="text" placeholder="Profile name" required />
+        <div class="modal-actions">
+          <button type="button" id="modal-cancel" class="secondary-button">Cancel</button>
+          <button type="submit" class="primary-button">Create</button>
+        </div>
+      </form>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>
