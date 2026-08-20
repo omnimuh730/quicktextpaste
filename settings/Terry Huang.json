@@ -63,5 +63,10 @@
     "name": "Password",
     "value": "Psr@79.com",
     "key": "Ctrl + Num ."
+  },
+  {
+    "name": "Cover Letter",
+    "value": "Dear Hiring Manager, I'm reaching out about the Senior Software Engineer position because I've arrived at a point in my career where I'm less interested in what I can build and more interested in what should be built - and why.\n\nOver the past nine years, I've watched software evolve from something we use to something we inhabit. At Tango Health, Amazon, and now Airbnb, I've learned that the real challenge isn't technical complexity - it's clarity of purpose. Anyone can add features. The harder question is knowing what to leave out, what to protect, and what principles you're unwilling to compromise.\nI've come to believe that senior engineering is fundamentally about judgment. It's about recognizing that every architectural decision is a bet on the future, that every abstraction carries hidden costs, and that the most important code you write is often the code that makes the next person's job easier. It's about understanding that 'moving fast' without direction is just chaos, and that the best teams aren't the ones with the most talent - they're the ones with the most aligned conviction.\n\nWhat I bring to a team isn't just years of experience across different scales and problem domains.\nIt's a deliberate approach to building software: an insistence on understanding the second-order effects of our decisions, a belief that constraints clarify thinking rather than limit it, and a conviction that the best engineering cultures are built on intellectual honesty about what we know and what we're guessing at.\n\nI'm looking for an environment where these values matter - where engineering leadership means shaping not just systems, but the thinking behind them.\nI'd value the opportunity to discuss how that might align with what you're building.\n\nSincerely, Terry Huang\n",
+    "key": "Ctrl + Num /"
   }
 ]

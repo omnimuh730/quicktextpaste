@@ -23,11 +23,18 @@ pub fn build_hotkey_map(entries: &[ShortcutEntry]) -> Result<HashMap<Hotkey, Str
         let hotkey = parse_hotkey(&entry.key)
             .with_context(|| format!("Invalid hotkey for '{}': {}", entry.name, entry.key))?;
 
-        if map.insert(hotkey, entry.value.clone()).is_some() {
-            anyhow::bail!(
-                "Duplicate hotkey '{}' used by more than one entry",
-                entry.key
-            );
+        for key_code in equivalent_key_codes(hotkey.key_code) {
+            let aliased = Hotkey {
+                modifiers: hotkey.modifiers,
+                key_code,
+            };
+
+            if map.insert(aliased, entry.value.clone()).is_some() {
+                anyhow::bail!(
+                    "Duplicate hotkey '{}' used by more than one entry",
+                    entry.key
+                );
+            }
         }
     }
 
@@ -104,6 +111,9 @@ fn parse_key_code(token: &str) -> Result<u16> {
         }
         if ch.is_ascii_alphabetic() {
             return Ok(letter_key_code(ch));
+        }
+        if let Some(code) = punctuation_key_code(ch) {
+            return Ok(code);
         }
     }
 
@@ -205,12 +215,35 @@ fn letter_key_code(ch: char) -> u16 {
     }
 }
 
+fn punctuation_key_code(ch: char) -> Option<u16> {
+    match ch {
+        '.' => Some(47),
+        '/' => Some(44),
+        '-' => Some(27),
+        '=' => Some(24),
+        _ => None,
+    }
+}
+
+fn equivalent_key_codes(key_code: u16) -> Vec<u16> {
+    // Main-keyboard period, numpad decimal, JIS keypad comma, and numpad Delete
+    // are the same physical key on many layouts. Bind all of them so Ctrl+.
+    // works in password fields whether the event comes from Num . or ".".
+    const PERIOD_KEYS: [u16; 4] = [47, 65, 95, 117];
+    if PERIOD_KEYS.contains(&key_code) {
+        return PERIOD_KEYS.to_vec();
+    }
+
+    vec![key_code]
+}
+
 fn named_key_code(name: &str) -> Option<u16> {
     let code = match name {
         "SPACE" => 49,
         "RETURN" | "ENTER" => 36,
         "TAB" => 48,
         "ESCAPE" | "ESC" => 53,
+        "." | "PERIOD" | "DOT" => 47,
         "DELETE" | "BACKSPACE" => 51,
         "F1" => 122,
         "F2" => 120,
@@ -285,6 +318,13 @@ fn key_code_to_name(key_code: u16) -> Result<String> {
         }
     }
 
+    match key_code {
+        47 => return Ok(".".to_string()),
+        95 => return Ok("Num ,".to_string()),
+        117 => return Ok("Num Del".to_string()),
+        _ => {}
+    }
+
     Err(anyhow!("unknown key code"))
 }
 
@@ -309,6 +349,27 @@ mod tests {
         assert_eq!(parse_hotkey("Ctrl + NUM *").unwrap().key_code, 67);
         assert_eq!(parse_hotkey("Ctrl + NUM -").unwrap().key_code, 78);
         assert_eq!(parse_hotkey("Ctrl + NUM +").unwrap().key_code, 69);
+        assert_eq!(parse_hotkey("Ctrl + Num .").unwrap().key_code, 65);
+        assert_eq!(parse_hotkey("Ctrl + .").unwrap().key_code, 47);
+    }
+
+    #[test]
+    fn period_hotkey_matches_main_and_numpad_keys() {
+        let entries = [ShortcutEntry {
+            name: "Password".to_string(),
+            value: "secret".to_string(),
+            key: "Ctrl + Num .".to_string(),
+        }];
+        let map = build_hotkey_map(&entries).unwrap();
+        let modifiers = CGEventFlags::CGEventFlagControl;
+
+        for key_code in [47, 65, 95, 117] {
+            let hotkey = Hotkey {
+                modifiers,
+                key_code,
+            };
+            assert_eq!(map.get(&hotkey), Some(&"secret".to_string()));
+        }
     }
 
     #[test]
