@@ -1,20 +1,30 @@
 const { Tray, Menu, nativeImage } = require("electron");
+const fs = require("fs");
+const path = require("path");
 
 let tray = null;
 let handlers = {};
 let contextMenu = null;
 
 function makeIcon() {
-  const svg = `
-    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18">
-      <rect x="4" y="3" width="10" height="13" rx="1.5" fill="none" stroke="black" stroke-width="1.6"/>
-      <rect x="6.5" y="1.5" width="5" height="3" rx="0.8" fill="black"/>
-    </svg>
-  `.trim();
-  const image = nativeImage.createFromDataURL(
-    `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`
-  );
-  image.setTemplateImage(true);
+  // macOS menu bar ~22pt; pack both scales explicitly so asar + Retina stay sharp.
+  const icon1x = path.join(__dirname, "icons", "trayIcon.png");
+  const icon2x = path.join(__dirname, "icons", "trayIcon@2x.png");
+  const image = nativeImage.createFromBuffer(fs.readFileSync(icon1x), {
+    width: 22,
+    height: 22,
+    scaleFactor: 1,
+  });
+  if (fs.existsSync(icon2x)) {
+    image.addRepresentation({
+      buffer: fs.readFileSync(icon2x),
+      width: 44,
+      height: 44,
+      scaleFactor: 2,
+    });
+  }
+  // Keep full color so the branded red clipboard+bolt mark shows in the menu bar.
+  image.setTemplateImage(false);
   return image;
 }
 
@@ -25,9 +35,11 @@ function createTray(nextHandlers) {
     return tray;
   }
 
-  tray = new Tray(makeIcon());
+  const icon = makeIcon();
+  tray = new Tray(icon);
   tray.setToolTip("QuickTextPaste");
-  if (process.platform === "darwin" && tray.getImage().isEmpty()) {
+  if (process.platform === "darwin") {
+    // Icon-only status item — no "QTP" title beside the mark.
     tray.setTitle("");
   }
 

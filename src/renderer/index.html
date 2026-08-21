@@ -92,6 +92,33 @@
       </form>
     </div>
 
+    <div id="editor-modal" class="modal hidden">
+      <form id="editor-form" class="modal-card modal-card-wide">
+        <h2 id="editor-title">Edit shortcut</h2>
+        <p id="editor-copy">Name the snippet, enter the text to paste, then click the hotkey field and press a key combo.</p>
+        <label class="field">
+          <span>Name</span>
+          <input id="editor-name" class="input" type="text" placeholder="Name" required />
+        </label>
+        <label class="field">
+          <span>Text to paste</span>
+          <textarea id="editor-value" class="input-area tall" placeholder="Text to paste"></textarea>
+        </label>
+        <div class="field">
+          <span>Hotkey</span>
+          <button type="button" id="editor-hotkey" class="hotkey-picker">Set hotkey</button>
+          <p id="editor-hotkey-hint" class="field-hint">Click, then press the key combo. Esc cancels.</p>
+        </div>
+        <div class="modal-actions modal-actions-split">
+          <button type="button" id="editor-delete" class="btn btn-danger">Delete</button>
+          <div class="modal-actions">
+            <button type="button" id="editor-cancel" class="btn btn-secondary">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save</button>
+          </div>
+        </div>
+      </form>
+    </div>
+
     <script src="app.js"></script>
   </body>
 </html>

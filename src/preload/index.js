@@ -12,6 +12,12 @@ contextBridge.exposeInMainWorld("quickPaste", {
   setListening: (listening) => ipcRenderer.invoke("listening:set", listening),
   promptAccessibility: () => ipcRenderer.invoke("accessibility:prompt"),
   openDataFolder: () => ipcRenderer.invoke("data:open"),
+  setHotkeyCapture: (enabled) => ipcRenderer.send("hotkey:capture", enabled),
+  onHotkeyInput: (callback) => {
+    const listener = (_event, input) => callback(input);
+    ipcRenderer.on("hotkey:input", listener);
+    return () => ipcRenderer.removeListener("hotkey:input", listener);
+  },
   onStatus: (callback) => {
     const listener = (_event, status) => callback(status);
     ipcRenderer.on("status:changed", listener);

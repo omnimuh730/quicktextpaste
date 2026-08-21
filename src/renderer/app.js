@@ -4,23 +4,43 @@ const CODE_TO_KEY = {
   Tab: "Tab",
   Escape: "Esc",
   Backspace: "Delete",
+  Delete: "Delete",
   Period: ".",
+  Comma: ",",
   Slash: "/",
+  Backslash: "\\",
   Minus: "-",
   Equal: "=",
+  Semicolon: ";",
+  Quote: "'",
+  Backquote: "`",
+  BracketLeft: "[",
+  BracketRight: "]",
   NumpadDecimal: "Num .",
   NumpadAdd: "Num +",
   NumpadSubtract: "Num -",
   NumpadMultiply: "Num *",
   NumpadDivide: "Num /",
+  NumpadEqual: "Num =",
   NumpadEnter: "Num Enter",
 };
+
+const MODIFIER_KEYS = new Set([
+  "Control",
+  "Shift",
+  "Alt",
+  "Meta",
+  "AltGraph",
+  "CapsLock",
+]);
 
 const state = {
   profiles: [],
   selected: null,
   status: null,
   recordingIndex: null,
+  recordingFrom: null,
+  editor: null,
   saveTimer: null,
 };
 
@@ -42,6 +62,13 @@ const els = {
   modalTitle: document.getElementById("modal-title"),
   modalCopy: document.getElementById("modal-copy"),
   modalInput: document.getElementById("modal-input"),
+  editorModal: document.getElementById("editor-modal"),
+  editorForm: document.getElementById("editor-form"),
+  editorTitle: document.getElementById("editor-title"),
+  editorName: document.getElementById("editor-name"),
+  editorValue: document.getElementById("editor-value"),
+  editorHotkey: document.getElementById("editor-hotkey"),
+  editorDelete: document.getElementById("editor-delete"),
 };
 
 function initials(name) {
@@ -70,8 +97,72 @@ function registrationFor(snippet) {
   );
 }
 
+function keyFromCode(code, key, location) {
+  const numpad = location === 3 || String(code || "").startsWith("Numpad");
+  if (numpad) {
+    if (/^Numpad[0-9]$/.test(code)) {
+      return `Num ${code.slice(-1)}`;
+    }
+    if (/^[0-9]$/.test(key)) {
+      return `Num ${key}`;
+    }
+    if (code === "NumpadDivide" || key === "/" || key === "÷" || key === "⁄") {
+      return "Num /";
+    }
+    if (code === "NumpadMultiply" || key === "*") {
+      return "Num *";
+    }
+    if (code === "NumpadSubtract" || key === "-") {
+      return "Num -";
+    }
+    if (code === "NumpadAdd" || key === "+") {
+      return "Num +";
+    }
+    if (code === "NumpadDecimal" || key === "." || key === ",") {
+      return "Num .";
+    }
+    if (code === "NumpadEnter" || key === "Enter") {
+      return "Num Enter";
+    }
+  }
+
+  if (/^Numpad[0-9]$/.test(code)) {
+    return `Num ${code.slice(-1)}`;
+  }
+  if (/^Digit[0-9]$/.test(code)) {
+    return code.slice(-1);
+  }
+  if (/^Key[A-Z]$/.test(code)) {
+    return code.slice(-1);
+  }
+  if (/^F([1-9]|1[0-2])$/.test(code)) {
+    return code;
+  }
+  if (code in CODE_TO_KEY) {
+    return CODE_TO_KEY[code];
+  }
+  if (key === "÷" || key === "⁄") {
+    return "/";
+  }
+  if (typeof key === "string" && key.length === 1 && key !== " ") {
+    if (/^[a-z]$/i.test(key)) {
+      return key.toUpperCase();
+    }
+    if ("0123456789./\\,;'[]`*=+-".includes(key)) {
+      return key;
+    }
+  }
+  return null;
+}
+
 function hotkeyFromKeyboardEvent(event) {
-  if (["Control", "Shift", "Alt", "Meta"].includes(event.key)) {
+  const keyName = event.key || "";
+  if (MODIFIER_KEYS.has(keyName)) {
+    return null;
+  }
+
+  const key = keyFromCode(event.code || "", keyName, event.location);
+  if (!key) {
     return null;
   }
 
@@ -80,24 +171,23 @@ function hotkeyFromKeyboardEvent(event) {
   if (event.metaKey) parts.push("Cmd");
   if (event.altKey) parts.push("Alt");
   if (event.shiftKey) parts.push("Shift");
-
-  let key;
-  if (/^Numpad[0-9]$/.test(event.code)) {
-    key = `Num ${event.code.slice(-1)}`;
-  } else if (/^Digit[0-9]$/.test(event.code)) {
-    key = event.code.slice(-1);
-  } else if (/^Key[A-Z]$/.test(event.code)) {
-    key = event.code.slice(-1);
-  } else if (/^F([1-9]|1[0-2])$/.test(event.code)) {
-    key = event.code;
-  } else if (event.code in CODE_TO_KEY) {
-    key = CODE_TO_KEY[event.code];
-  } else {
-    return null;
-  }
-
   parts.push(key);
   return parts.join(" + ");
+}
+
+function hotkeyFromElectronInput(input) {
+  if (!input || input.type !== "keyDown" || input.isAutoRepeat) {
+    return null;
+  }
+  return hotkeyFromKeyboardEvent({
+    key: input.key,
+    code: input.code,
+    location: input.location,
+    ctrlKey: Boolean(input.control),
+    metaKey: Boolean(input.meta),
+    altKey: Boolean(input.alt),
+    shiftKey: Boolean(input.shift),
+  });
 }
 
 function showModal() {
@@ -108,6 +198,132 @@ function showModal() {
 
 function hideModal() {
   els.modal.classList.add("hidden");
+}
+
+function openEditor(index = null) {
+  const profile = selectedProfile();
+  if (!profile) {
+    return;
+  }
+
+  stopRecording();
+
+  if (index == null) {
+    state.editor = {
+      index: null,
+      isNew: true,
+      label: "",
+      value: "",
+      hotkey: "",
+    };
+    els.editorTitle.textContent = "New shortcut";
+    els.editorDelete.classList.add("hidden");
+  } else {
+    const snippet = profile.snippets[index];
+    state.editor = {
+      index,
+      isNew: false,
+      label: snippet.label || "",
+      value: snippet.value || "",
+      hotkey: snippet.hotkey || "",
+      kind: snippet.kind,
+    };
+    els.editorTitle.textContent = "Edit shortcut";
+    els.editorDelete.classList.remove("hidden");
+  }
+
+  els.editorName.value = state.editor.label;
+  els.editorValue.value = state.editor.value;
+  syncEditorHotkeyButton();
+  els.editorModal.classList.remove("hidden");
+  els.editorName.focus();
+}
+
+function hideEditor() {
+  stopRecording();
+  state.editor = null;
+  els.editorModal.classList.add("hidden");
+}
+
+function syncEditorHotkeyButton() {
+  const recording = state.recordingFrom === "modal";
+  els.editorHotkey.classList.toggle("recording", recording);
+  els.editorHotkey.textContent = recording
+    ? "Press keys"
+    : state.editor?.hotkey || "Set hotkey";
+}
+
+function stopRecording() {
+  state.recordingIndex = null;
+  state.recordingFrom = null;
+  window.quickPaste.setHotkeyCapture(false);
+}
+
+function startTileRecording(index) {
+  state.recordingIndex = index;
+  state.recordingFrom = "tile";
+  window.quickPaste.setHotkeyCapture(true);
+  syncRecordingTiles();
+}
+
+function startModalRecording() {
+  state.recordingIndex = null;
+  state.recordingFrom = "modal";
+  window.quickPaste.setHotkeyCapture(true);
+  syncEditorHotkeyButton();
+}
+
+function cancelRecording() {
+  stopRecording();
+  if (state.editor) {
+    syncEditorHotkeyButton();
+  } else {
+    syncRecordingTiles();
+  }
+}
+
+function applyRecordedHotkey(hotkey) {
+  if (!hotkey || !state.recordingFrom) {
+    return false;
+  }
+
+  if (state.recordingFrom === "modal" && state.editor) {
+    state.editor.hotkey = hotkey;
+    stopRecording();
+    syncEditorHotkeyButton();
+    return true;
+  }
+
+  const profile = selectedProfile();
+  if (profile?.snippets[state.recordingIndex]) {
+    profile.snippets[state.recordingIndex].hotkey = hotkey;
+    stopRecording();
+    scheduleSave();
+    render();
+    return true;
+  }
+
+  return false;
+}
+
+function syncRecordingTiles() {
+  const profile = selectedProfile();
+  if (!profile) {
+    return;
+  }
+
+  els.shortcutList.querySelectorAll(".tile").forEach((card, index) => {
+    const recording = state.recordingFrom === "tile" && state.recordingIndex === index;
+    card.classList.toggle("is-recording", recording);
+    const button = card.querySelector(".tile-hotkey");
+    if (!button) {
+      return;
+    }
+    button.classList.toggle("recording", recording);
+    button.textContent = recording
+      ? "Press keys"
+      : profile.snippets[index]?.hotkey || "Set hotkey";
+  });
 }
 
 function mergeIncomingProfiles(incoming) {
@@ -177,37 +393,49 @@ async function saveSelected() {
   }
 
   const saved = await window.quickPaste.saveProfile({
-    id: profile.id,
+    id: Number(profile.id ?? state.selected),
     name: profile.name,
-    snippets: profile.snippets,
+    snippets: profile.snippets.map((snippet) => ({
+      id: snippet.id ?? null,
+      label: snippet.label ?? "",
+      value: snippet.value ?? "",
+      hotkey: snippet.hotkey ?? "",
+      kind: snippet.kind ?? "text",
+    })),
   });
   applySavedIds(saved);
   renderSidebar();
 }
 
 function renderBanner() {
-  if (!state.status || state.status.accessibilityTrusted) {
-    els.banner.classList.add("hidden");
+  if (state.status && !state.status.accessibilityTrusted) {
+    els.banner.classList.remove("hidden");
     els.banner.innerHTML = "";
+    const text = document.createElement("span");
+    text.textContent =
+      "macOS Accessibility permission is required to paste into other apps.";
+    const button = document.createElement("button");
+    button.className = "btn btn-secondary";
+    button.textContent = "Request access";
+    button.addEventListener("click", async () => {
+      state.status = await window.quickPaste.promptAccessibility();
+      render();
+    });
+    els.banner.append(text, button);
     return;
   }
 
-  els.banner.classList.remove("hidden");
+  if (state.status?.tapError) {
+    els.banner.classList.remove("hidden");
+    els.banner.innerHTML = "";
+    const text = document.createElement("span");
+    text.textContent = state.status.tapError;
+    els.banner.append(text);
+    return;
+  }
+
+  els.banner.classList.add("hidden");
   els.banner.innerHTML = "";
-
-  const text = document.createElement("span");
-  text.textContent =
-    "macOS Accessibility permission is required to paste into other apps.";
-
-  const button = document.createElement("button");
-  button.className = "btn btn-secondary";
-  button.textContent = "Request access";
-  button.addEventListener("click", async () => {
-    state.status = await window.quickPaste.promptAccessibility();
-    render();
-  });
-
-  els.banner.append(text, button);
 }
 
 function renderSidebar() {
@@ -279,122 +507,56 @@ function renderShortcuts(profile) {
 
   profile.snippets.forEach((snippet, index) => {
     const card = document.createElement("article");
-    card.className = "card tile";
+    const recording = state.recordingFrom === "tile" && state.recordingIndex === index;
+    card.className = `card tile${recording ? " is-recording" : ""}`;
 
-    const face = document.createElement("div");
-    face.className = "tile-face";
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "tool tile-edit";
+    edit.title = "Edit shortcut";
+    edit.setAttribute("aria-label", "Edit shortcut");
+    edit.innerHTML = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M11.5 2.5 13.5 4.5 5.75 12.25 3.5 12.5l.25-2.25L11.5 2.5Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+    </svg>`;
+    edit.addEventListener("click", (event) => {
+      event.stopPropagation();
+      openEditor(index);
+    });
 
     const nameRegion = document.createElement("div");
     nameRegion.className = "tile-name-region";
-    const nameInput = document.createElement("input");
-    nameInput.className = "tile-name";
-    nameInput.placeholder = "Name";
-    nameInput.value = snippet.label;
-    nameInput.addEventListener("input", () => {
-      snippet.label = nameInput.value;
-      scheduleSave();
-    });
-    nameRegion.append(nameInput);
+    nameRegion.title = "Edit shortcut";
+    const name = document.createElement("p");
+    name.className = "tile-name";
+    name.textContent = snippet.label || "Untitled";
+    nameRegion.append(name);
+    nameRegion.addEventListener("click", () => openEditor(index));
 
     const hotkeyButton = document.createElement("button");
     hotkeyButton.type = "button";
-    hotkeyButton.className = `tile-hotkey${
-      state.recordingIndex === index ? " recording" : ""
-    }`;
-    hotkeyButton.textContent =
-      state.recordingIndex === index
-        ? "Press keys"
-        : snippet.hotkey || "Set hotkey";
-    hotkeyButton.addEventListener("click", (event) => {
-      event.stopPropagation();
-      state.recordingIndex = index;
-      render();
-    });
-
-    face.append(nameRegion, hotkeyButton);
-
-    const reveal = document.createElement("div");
-    reveal.className = "tile-reveal";
-
-    const value = document.createElement("textarea");
-    value.className = "tile-value";
-    value.placeholder = "Text to paste";
-    value.value = snippet.value;
-    value.addEventListener("input", () => {
-      snippet.value = value.value;
-      if (value.value.includes("\n")) {
-        snippet.kind = "multiline";
-      }
-      scheduleSave();
-    });
-
-    const foot = document.createElement("div");
-    foot.className = "tile-reveal-foot";
-    const hotkeyError = document.createElement("div");
-    hotkeyError.className = "hotkey-error";
+    hotkeyButton.className = `tile-hotkey${recording ? " recording" : ""}`;
+    hotkeyButton.textContent = recording
+      ? "Press keys"
+      : snippet.hotkey || "Set hotkey";
     const registration = registrationFor(snippet);
     if (!profile.enabled && snippet.hotkey) {
-      hotkeyError.textContent = "Off";
+      hotkeyButton.title = "This profile is off";
     } else if (registration && !registration.ok) {
-      hotkeyError.textContent = registration.error;
+      hotkeyButton.classList.add("has-error");
+      hotkeyButton.title = registration.error;
+    } else {
+      hotkeyButton.title = snippet.hotkey
+        ? "Click to change hotkey"
+        : "Click, then press a key combo";
     }
-
-    const remove = document.createElement("button");
-    remove.className = "btn btn-danger btn-sm";
-    remove.textContent = "Delete";
-    remove.addEventListener("click", () => {
-      profile.snippets.splice(index, 1);
-      scheduleSave();
-      render();
+    hotkeyButton.addEventListener("click", (event) => {
+      event.stopPropagation();
+      startTileRecording(index);
     });
 
-    foot.append(hotkeyError, remove);
-    reveal.append(value, foot);
-    card.append(face, reveal);
+    card.append(edit, nameRegion, hotkeyButton);
     els.shortcutList.append(card);
   });
-}
-
-function textInput(value, onInput) {
-  const input = document.createElement("input");
-  input.className = "input input-compact";
-  input.value = value;
-  input.addEventListener("input", () => onInput(input.value));
-  return input;
-}
-
-function valueInput(snippet) {
-  const isLong =
-    snippet.kind === "multiline" || (snippet.value || "").includes("\n");
-  if (!isLong) {
-    const input = document.createElement("input");
-    input.className = "input input-compact";
-    input.value = snippet.value;
-    input.addEventListener("input", () => {
-      snippet.value = input.value;
-      scheduleSave();
-    });
-    return input;
-  }
-
-  const textarea = document.createElement("textarea");
-  textarea.className = "input-area input-compact";
-  textarea.rows = 2;
-  textarea.value = snippet.value;
-  textarea.addEventListener("focus", () => {
-    textarea.rows = 5;
-  });
-  textarea.addEventListener("blur", () => {
-    textarea.rows = 2;
-  });
-  textarea.addEventListener("input", () => {
-    snippet.value = textarea.value;
-    if (textarea.value.includes("\n")) {
-      snippet.kind = "multiline";
-    }
-    scheduleSave();
-  });
-  return textarea;
 }
 
 function updateHotkeyErrors() {
@@ -403,18 +565,23 @@ function updateHotkeyErrors() {
     return;
   }
 
-  const errors = els.shortcutList.querySelectorAll(".hotkey-error");
+  const buttons = els.shortcutList.querySelectorAll(".tile-hotkey");
   profile.snippets.forEach((snippet, index) => {
-    if (!errors[index]) {
+    if (!buttons[index] || buttons[index].classList.contains("recording")) {
       return;
     }
     if (!profile.enabled && snippet.hotkey) {
-      errors[index].textContent = "Profile disabled";
+      buttons[index].title = "This profile is off";
       return;
     }
     const registration = registrationFor(snippet);
-    errors[index].textContent =
-      registration && !registration.ok ? registration.error : "";
+    if (registration && !registration.ok) {
+      buttons[index].title = registration.error;
+      return;
+    }
+    buttons[index].title = snippet.hotkey
+      ? "Click to change hotkey"
+      : "Click, then press a key combo";
   });
 }
 
@@ -515,16 +682,72 @@ els.modalForm.addEventListener("submit", async (event) => {
 });
 
 document.getElementById("add-shortcut").addEventListener("click", () => {
+  openEditor();
+});
+
+els.editorHotkey.addEventListener("click", () => {
+  startModalRecording();
+});
+
+els.editorName.addEventListener("focus", () => {
+  if (state.recordingFrom === "modal") {
+    stopRecording();
+    syncEditorHotkeyButton();
+  }
+});
+
+els.editorValue.addEventListener("focus", () => {
+  if (state.recordingFrom === "modal") {
+    stopRecording();
+    syncEditorHotkeyButton();
+  }
+});
+
+els.editorModal.addEventListener("click", (event) => {
+  if (event.target === els.editorModal) {
+    hideEditor();
+  }
+});
+
+document.getElementById("editor-cancel").addEventListener("click", hideEditor);
+
+els.editorForm.addEventListener("submit", (event) => {
+  event.preventDefault();
   const profile = selectedProfile();
-  if (!profile) {
+  if (!profile || !state.editor) {
     return;
   }
-  profile.snippets.push({
-    label: "New shortcut",
-    value: "",
-    hotkey: "",
-    kind: "text",
-  });
+
+  const label = els.editorName.value.trim() || "Untitled";
+  const value = els.editorValue.value;
+  const snippet = {
+    label,
+    value,
+    hotkey: state.editor.hotkey || "",
+    kind: value.includes("\n") ? "multiline" : "text",
+  };
+
+  if (state.editor.isNew) {
+    profile.snippets.push(snippet);
+  } else if (profile.snippets[state.editor.index]) {
+    Object.assign(profile.snippets[state.editor.index], snippet);
+  }
+
+  hideEditor();
+  scheduleSave();
+  render();
+});
+
+els.editorDelete.addEventListener("click", () => {
+  const profile = selectedProfile();
+  if (!profile || !state.editor || state.editor.isNew) {
+    return;
+  }
+  if (!window.confirm(`Delete “${profile.snippets[state.editor.index]?.label || "this shortcut"}”?`)) {
+    return;
+  }
+  profile.snippets.splice(state.editor.index, 1);
+  hideEditor();
   scheduleSave();
   render();
 });
@@ -573,27 +796,53 @@ document.getElementById("open-data").addEventListener("click", () => {
   window.quickPaste.openDataFolder();
 });
 
-window.addEventListener("keydown", (event) => {
-  if (state.recordingIndex == null) {
+window.addEventListener("click", (event) => {
+  if (state.recordingFrom !== "tile") {
     return;
   }
-  event.preventDefault();
-  if (event.key === "Escape") {
-    state.recordingIndex = null;
-    render();
+  if (event.target.closest(".tile-hotkey")) {
     return;
   }
-  const hotkey = hotkeyFromKeyboardEvent(event);
-  if (!hotkey) {
+  stopRecording();
+  syncRecordingTiles();
+});
+
+window.addEventListener(
+  "keydown",
+  (event) => {
+    if (!state.recordingFrom) {
+      if (event.key === "Escape" && state.editor) {
+        event.preventDefault();
+        hideEditor();
+      }
+      return;
+    }
+
+    if (MODIFIER_KEYS.has(event.key)) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === "Escape") {
+      cancelRecording();
+      return;
+    }
+
+    applyRecordedHotkey(hotkeyFromKeyboardEvent(event));
+  },
+  true
+);
+
+window.quickPaste.onHotkeyInput((input) => {
+  if (!state.recordingFrom) {
     return;
   }
-  const profile = selectedProfile();
-  if (profile?.snippets[state.recordingIndex]) {
-    profile.snippets[state.recordingIndex].hotkey = hotkey;
-    state.recordingIndex = null;
-    scheduleSave();
-    render();
+  if (input?.key === "Escape") {
+    cancelRecording();
+    return;
   }
+  applyRecordedHotkey(hotkeyFromElectronInput(input));
 });
 
 window.quickPaste.onStatus((status) => {

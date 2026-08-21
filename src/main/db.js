@@ -220,7 +220,7 @@ function otherProfileSnippets(excludeProfileId) {
       WHERE s.profile_id != ?
     `
     )
-    .all()
+    .all(excludeProfileId)
     .map((row) => ({
       label: row.label,
       hotkey: row.hotkey,
@@ -333,36 +333,80 @@ function enableOnly(id) {
   return listProfiles();
 }
 
+function toSql(value) {
+  if (value === undefined) {
+    return null;
+  }
+  if (typeof value === "boolean") {
+    return value ? 1 : 0;
+  }
+  if (typeof value === "bigint") {
+    return Number(value);
+  }
+  if (typeof value === "number" && !Number.isFinite(value)) {
+    return null;
+  }
+  return value;
+}
+
+function run(stmt, ...params) {
+  return stmt.run(...params.map(toSql));
+}
+
+function get(stmt, ...params) {
+  return stmt.get(...params.map(toSql));
+}
+
+function all(stmt, ...params) {
+  return stmt.all(...params.map(toSql));
+}
+
 function saveProfile(profile) {
-  const current = db.prepare("SELECT * FROM profiles WHERE id = ?").get(profile.id);
+  const profileId = Number(profile?.id);
+  if (!Number.isInteger(profileId) || profileId <= 0) {
+    throw new Error("Profile was not found");
+  }
+
+  const current = get(
+    db.prepare("SELECT * FROM profiles WHERE id = ?"),
+    profileId
+  );
   if (!current) {
     throw new Error("Profile was not found");
   }
 
   const nextName = String(profile.name || "").trim() || current.name;
-  const snippets = (profile.snippets || []).map((snippet, index) => ({
-    id: snippet.id ?? null,
-    label: String(snippet.label ?? ""),
-    value: String(snippet.value ?? ""),
-    hotkey: String(snippet.hotkey ?? "").trim(),
-    kind: snippetKind(snippet.label, snippet.value, snippet.kind),
-    sortOrder: index,
-    profileName: nextName,
-  }));
+  const snippets = (profile.snippets || []).map((snippet, index) => {
+    const rawId = snippet?.id;
+    const id = rawId == null || rawId === "" ? null : Number(rawId);
+    return {
+      id: Number.isInteger(id) && id > 0 ? id : null,
+      label: String(snippet?.label ?? ""),
+      value: String(snippet?.value ?? ""),
+      hotkey: String(snippet?.hotkey ?? "").trim(),
+      kind: snippetKind(snippet?.label, snippet?.value, snippet?.kind),
+      sortOrder: index,
+      profileName: nextName,
+    };
+  });
 
-  assertUniqueHotkeys([...otherProfileSnippets(profile.id), ...snippets], {
+  assertUniqueHotkeys([...otherProfileSnippets(profileId), ...snippets], {
     currentProfileName: nextName,
   });
 
   const persist = db.transaction(() => {
     try {
-      db.prepare(
+      run(
+        db.prepare(
+          `
+          UPDATE profiles
+          SET name = ?, updated_at = datetime('now')
+          WHERE id = ?
         `
-        UPDATE profiles
-        SET name = ?, updated_at = datetime('now')
-        WHERE id = ?
-      `
-      ).run(nextName, profile.id);
+        ),
+        nextName,
+        profileId
+      );
     } catch (error) {
       if (String(error.message).includes("UNIQUE")) {
         throw new Error(`A profile named "${nextName}" already exists`);
@@ -370,17 +414,19 @@ function saveProfile(profile) {
       throw error;
     }
 
-    const keepIds = snippets.map((snippet) => snippet.id).filter(Boolean);
-    if (keepIds.length > 0) {
-      db.prepare(
-        `
-        DELETE FROM snippets
-        WHERE profile_id = ?
-          AND id NOT IN (${keepIds.map(() => "?").join(", ")})
-      `
-      ).run(profile.id, ...keepIds);
-    } else {
-      db.prepare("DELETE FROM snippets WHERE profile_id = ?").run(profile.id);
+    const keepIds = snippets.map((snippet) => snippet.id).filter((id) => id != null);
+    const existingIds = all(
+      db.prepare("SELECT id FROM snippets WHERE profile_id = ?"),
+      profileId
+    ).map((row) => Number(row.id));
+    const keep = new Set(keepIds);
+    const remove = db.prepare(
+      "DELETE FROM snippets WHERE id = ? AND profile_id = ?"
+    );
+    for (const id of existingIds) {
+      if (!keep.has(id)) {
+        run(remove, id, profileId);
+      }
     }
 
     const insert = db.prepare(
@@ -398,19 +444,21 @@ function saveProfile(profile) {
     );
 
     for (const snippet of snippets) {
-      if (snippet.id) {
-        update.run(
+      if (snippet.id != null) {
+        run(
+          update,
           snippet.label,
           snippet.value,
           snippet.hotkey,
           snippet.kind,
           snippet.sortOrder,
           snippet.id,
-          profile.id
+          profileId
         );
       } else {
-        insert.run(
-          profile.id,
+        run(
+          insert,
+          profileId,
           snippet.label,
           snippet.value,
           snippet.hotkey,

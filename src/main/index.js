@@ -8,6 +8,7 @@ const tray = require("./tray");
 let mainWindow = null;
 let lastRegistration = [];
 let isQuitting = false;
+let capturingHotkey = false;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -30,6 +31,30 @@ function createWindow() {
   });
 
   mainWindow.loadFile(path.join(__dirname, "../renderer/index.html"));
+
+  mainWindow.webContents.on("before-input-event", (event, input) => {
+    if (!capturingHotkey || input.type !== "keyDown") {
+      return;
+    }
+    if (["Alt", "Control", "Meta", "Shift", "AltGraph", "CapsLock"].includes(input.key)) {
+      return;
+    }
+    event.preventDefault();
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      return;
+    }
+    mainWindow.webContents.send("hotkey:input", {
+      type: input.type,
+      key: input.key,
+      code: input.code,
+      location: input.location,
+      control: input.control,
+      alt: input.alt,
+      shift: input.shift,
+      meta: input.meta,
+      isAutoRepeat: input.isAutoRepeat,
+    });
+  });
 
   mainWindow.once("ready-to-show", () => {
     mainWindow.show();
@@ -123,6 +148,8 @@ function getStatus() {
     listening: db.isListening(),
     dataDir: app.getPath("userData"),
     accessibilityTrusted: accessibilityTrusted(),
+    tapActive: shortcuts.tapActive(),
+    tapError: shortcuts.tapError(),
     registrations: lastRegistration,
     enabledProfileCount: enabledProfiles.length,
     profileCount: profiles.length,
@@ -158,12 +185,8 @@ app.setName("QuickTextPaste");
 app.setPath("userData", path.join(app.getPath("appData"), "QuickTextPaste"));
 
 app.whenReady().then(() => {
-  if (process.platform === "darwin") {
-    app.dock.hide();
-  }
   db.open();
   createMenu();
-  createWindow();
   tray.createTray({
     listProfiles: () => db.listProfiles(),
     isListening: () => db.isListening(),
@@ -179,6 +202,10 @@ app.whenReady().then(() => {
       afterChange();
     },
   });
+  if (process.platform === "darwin") {
+    app.dock.hide();
+  }
+  createWindow();
   refreshShortcuts();
 
   app.on("activate", () => {
@@ -203,12 +230,21 @@ app.on("will-quit", () => {
   shortcuts.unregisterAll();
 });
 
+ipcMain.on("hotkey:capture", (_event, enabled) => {
+  capturingHotkey = Boolean(enabled);
+});
+
 ipcMain.handle("profiles:list", () => db.listProfiles());
 
 ipcMain.handle("profiles:save", (_event, profile) => {
-  const profiles = db.saveProfile(profile);
-  afterChange();
-  return profiles;
+  try {
+    const profiles = db.saveProfile(profile);
+    afterChange();
+    return profiles;
+  } catch (error) {
+    console.error("profiles:save failed:", error);
+    throw new Error(error.message || String(error));
+  }
 });
 
 ipcMain.handle("profiles:create", (_event, name) => {

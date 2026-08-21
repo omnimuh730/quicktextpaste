@@ -51,6 +51,81 @@ const NAMED_KEYS = {
 };
 
 const PERIOD_KEYS = new Set([".", "numdec"]);
+const SLASH_KEYS = new Set(["/", "numdiv"]);
+
+const CONTROL_FLAG = 0x00040000;
+const SHIFT_FLAG = 0x00020000;
+const COMMAND_FLAG = 0x00100000;
+const ALTERNATE_FLAG = 0x00080000;
+const MODIFIER_FLAG_MASK =
+  CONTROL_FLAG | SHIFT_FLAG | COMMAND_FLAG | ALTERNATE_FLAG;
+
+const KEY_CODES = {
+  num0: [82],
+  num1: [83],
+  num2: [84],
+  num3: [85],
+  num4: [86],
+  num5: [87],
+  num6: [88],
+  num7: [89],
+  num8: [91],
+  num9: [92],
+  numdiv: [75],
+  nummult: [67],
+  numsub: [78],
+  numadd: [69],
+  numdec: [65, 47, 95, 117],
+  numenter: [76],
+  numclear: [71],
+  ".": [47, 65, 95, 117],
+  "/": [44, 75],
+  "*": [67],
+  "-": [27, 78],
+  "+": [69],
+  "=": [24, 81],
+  0: [29],
+  1: [18],
+  2: [19],
+  3: [20],
+  4: [21],
+  5: [23],
+  6: [22],
+  7: [26],
+  8: [28],
+  9: [25],
+  A: [0],
+  B: [11],
+  C: [8],
+  D: [2],
+  E: [14],
+  F: [3],
+  G: [5],
+  H: [4],
+  I: [34],
+  J: [38],
+  K: [40],
+  L: [37],
+  M: [46],
+  N: [45],
+  O: [31],
+  P: [35],
+  Q: [12],
+  R: [15],
+  S: [1],
+  T: [17],
+  U: [32],
+  V: [9],
+  W: [13],
+  X: [7],
+  Y: [16],
+  Z: [6],
+  Space: [49],
+  Return: [36],
+  Tab: [48],
+  Escape: [53],
+  Backspace: [51],
+};
 
 function parseModifier(token) {
   const normalized = token.toLowerCase();
@@ -96,7 +171,7 @@ function parseKey(token) {
     if (/[0-9]/.test(ch) || /[A-Z]/.test(ch)) {
       return ch;
     }
-    if (ch === "." || ch === "/" || ch === "-" || ch === "=") {
+    if ("./=\\,;'[]`*+".includes(ch) || ch === "-") {
       return ch;
     }
   }
@@ -157,7 +232,42 @@ function equivalentKeys(key) {
   if (PERIOD_KEYS.has(key)) {
     return [".", "numdec"];
   }
+  if (SLASH_KEYS.has(key)) {
+    return ["/", "numdiv"];
+  }
   return [key];
+}
+
+function modifierBits(modifiers) {
+  let bits = 0;
+  if (modifiers.control) bits |= CONTROL_FLAG;
+  if (modifiers.shift) bits |= SHIFT_FLAG;
+  if (modifiers.alt) bits |= ALTERNATE_FLAG;
+  if (modifiers.command) bits |= COMMAND_FLAG;
+  return bits;
+}
+
+function keyCodesFor(key) {
+  const codes = new Set();
+  for (const alias of equivalentKeys(key)) {
+    for (const code of KEY_CODES[alias] || []) {
+      codes.add(code);
+    }
+  }
+  return [...codes];
+}
+
+function matcherFor(raw) {
+  const parsed = parseHotkey(raw);
+  const keyCodes = keyCodesFor(parsed.key);
+  if (keyCodes.length === 0) {
+    throw new Error(`Unknown key: ${parsed.key}`);
+  }
+  return {
+    flags: modifierBits(parsed.modifiers),
+    keyCodes,
+    raw: parsed.raw,
+  };
 }
 
 function formatAccelerator(modifiers, key) {
@@ -233,20 +343,102 @@ const CODE_TO_KEY = {
   Tab: "Tab",
   Escape: "Esc",
   Backspace: "Delete",
+  Delete: "Delete",
   Period: ".",
+  Comma: ",",
   Slash: "/",
+  Backslash: "\\",
   Minus: "-",
   Equal: "=",
+  Semicolon: ";",
+  Quote: "'",
+  Backquote: "`",
+  BracketLeft: "[",
+  BracketRight: "]",
   NumpadDecimal: "Num .",
   NumpadAdd: "Num +",
   NumpadSubtract: "Num -",
   NumpadMultiply: "Num *",
   NumpadDivide: "Num /",
+  NumpadEqual: "Num =",
   NumpadEnter: "Num Enter",
 };
 
+const MODIFIER_KEYS = new Set([
+  "Control",
+  "Shift",
+  "Alt",
+  "Meta",
+  "AltGraph",
+  "CapsLock",
+]);
+
+function keyFromCode(code, key, location) {
+  const numpad = location === 3 || String(code || "").startsWith("Numpad");
+  if (numpad) {
+    if (/^Numpad[0-9]$/.test(code)) {
+      return `Num ${code.slice(-1)}`;
+    }
+    if (/^[0-9]$/.test(key)) {
+      return `Num ${key}`;
+    }
+    if (code === "NumpadDivide" || key === "/" || key === "÷" || key === "⁄") {
+      return "Num /";
+    }
+    if (code === "NumpadMultiply" || key === "*") {
+      return "Num *";
+    }
+    if (code === "NumpadSubtract" || key === "-") {
+      return "Num -";
+    }
+    if (code === "NumpadAdd" || key === "+") {
+      return "Num +";
+    }
+    if (code === "NumpadDecimal" || key === "." || key === ",") {
+      return "Num .";
+    }
+    if (code === "NumpadEnter" || key === "Enter") {
+      return "Num Enter";
+    }
+  }
+
+  if (/^Numpad[0-9]$/.test(code)) {
+    return `Num ${code.slice(-1)}`;
+  }
+  if (/^Digit[0-9]$/.test(code)) {
+    return code.slice(-1);
+  }
+  if (/^Key[A-Z]$/.test(code)) {
+    return code.slice(-1);
+  }
+  if (/^F([1-9]|1[0-2])$/.test(code)) {
+    return code;
+  }
+  if (code in CODE_TO_KEY) {
+    return CODE_TO_KEY[code];
+  }
+  if (key === "÷" || key === "⁄") {
+    return "/";
+  }
+  if (typeof key === "string" && key.length === 1 && key !== " ") {
+    if (/^[a-z]$/i.test(key)) {
+      return key.toUpperCase();
+    }
+    if ("0123456789./\\,;'[]`*=+-".includes(key)) {
+      return key;
+    }
+  }
+  return null;
+}
+
 function hotkeyFromKeyboardEvent(event) {
-  if (["Control", "Shift", "Alt", "Meta"].includes(event.key)) {
+  const keyName = event.key || "";
+  if (MODIFIER_KEYS.has(keyName)) {
+    return null;
+  }
+
+  const key = keyFromCode(event.code || "", keyName, event.location);
+  if (!key) {
     return null;
   }
 
@@ -255,29 +447,31 @@ function hotkeyFromKeyboardEvent(event) {
   if (event.metaKey) parts.push("Cmd");
   if (event.altKey) parts.push("Alt");
   if (event.shiftKey) parts.push("Shift");
-
-  let key;
-  if (/^Numpad[0-9]$/.test(event.code)) {
-    key = `Num ${event.code.slice(-1)}`;
-  } else if (/^Digit[0-9]$/.test(event.code)) {
-    key = event.code.slice(-1);
-  } else if (/^Key[A-Z]$/.test(event.code)) {
-    key = event.code.slice(-1);
-  } else if (/^F([1-9]|1[0-2])$/.test(event.code)) {
-    key = event.code;
-  } else if (event.code in CODE_TO_KEY) {
-    key = CODE_TO_KEY[event.code];
-  } else {
-    return null;
-  }
-
   parts.push(key);
   return parts.join(" + ");
+}
+
+function hotkeyFromElectronInput(input) {
+  if (!input || input.type !== "keyDown" || input.isAutoRepeat) {
+    return null;
+  }
+  return hotkeyFromKeyboardEvent({
+    key: input.key,
+    code: input.code,
+    location: input.location,
+    ctrlKey: Boolean(input.control),
+    metaKey: Boolean(input.meta),
+    altKey: Boolean(input.alt),
+    shiftKey: Boolean(input.shift),
+  });
 }
 
 module.exports = {
   parseHotkey,
   acceleratorsFor,
   displayHotkey,
+  matcherFor,
+  MODIFIER_FLAG_MASK,
   hotkeyFromKeyboardEvent,
+  hotkeyFromElectronInput,
 };
